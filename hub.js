@@ -24,7 +24,7 @@ export function renderSidebar(activeId = "hub") {
     ...superTests.map((t) => linkItem(`test.html?testId=${t.testId}`, t.title, t.testId)),
     `<li class="nav-section-label">Additional Numerical (20m)</li>`,
     ...addNumTests.map((t) => linkItem(`test.html?testId=${t.testId}`, t.title, t.testId)),
-    `<li class="nav-section-label">Additional Abstract (10m)</li>`,
+    `<li class="nav-section-label">Additional Abstract (20m)</li>`,
     ...addAbsTests.map((t) => linkItem(`test.html?testId=${t.testId}`, t.title, t.testId))
   ].join("");
 }
