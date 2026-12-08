@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Dragnet Practice Hub</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">Dragnet Practice Hub</div>
+      <ul class="nav-list" id="sidebar-nav"></ul>
+    </aside>
+
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="page-title">Practice Tests</h1>
+          <p class="page-subtitle">10 combined Super Tests (50 mins each) plus standalone Numerical (20 mins) and Abstract (10 mins) sets.</p>
+        </div>
+        <a href="stats.html" class="btn btn-primary">View Stats</a>
+      </header>
+
+      <section>
+        <h2 class="group-heading">Super Tests (1–10) &middot; 50 Minutes Each</h2>
+        <div class="cards-grid" id="super-tests-grid"></div>
+      </section>
+
+      <section>
+        <h2 class="group-heading">Additional Numerical Tests (1–4) &middot; 20 Minutes Each</h2>
+        <div class="cards-grid" id="additional-numerical-grid"></div>
+      </section>
+
+      <section>
+        <h2 class="group-heading">Additional Abstract Test &middot; 10 Minutes</h2>
+        <div class="cards-grid" id="additional-abstract-grid"></div>
+      </section>
+    </main>
+  </div>
+
+  <script type="module" src="hub.js"></script>
+</body>
+</html>

@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Stats - Dragnet Practice Hub</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="brand">Dragnet Practice Hub</div>
+      <ul class="nav-list" id="sidebar-nav"></ul>
+    </aside>
+
+    <main class="main-content">
+      <header class="page-header">
+        <div>
+          <h1 class="page-title">Performance Statistics</h1>
+          <p class="page-subtitle">Saved locally on this device across Super Tests, Additional Numerical Tests, and Additional Abstract.</p>
+        </div>
+        <a href="index.html" class="btn btn-secondary">Back to Hub</a>
+      </header>
+
+      <section class="stats-grid" id="summary-cards"></section>
+
+      <h2 class="group-heading">Best Score Per Test</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Test</th>
+              <th>Category</th>
+              <th>Duration</th>
+              <th>Best Score</th>
+              <th>Best %</th>
+            </tr>
+          </thead>
+          <tbody id="best-scores-body"></tbody>
+        </table>
+      </div>
+
+      <h2 class="group-heading">Recent Attempt History</h2>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Test</th>
+              <th>Score</th>
+              <th>Percentage</th>
+              <th>Submission</th>
+              <th>Date</th>
+            </tr>
+          </thead>
+          <tbody id="recent-attempts-body"></tbody>
+        </table>
+      </div>
+    </main>
+  </div>
+
+  <script type="module" src="stats.js"></script>
+</body>
+</html>
