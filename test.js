@@ -1,6 +1,7 @@
 import { TEST_CONFIG, getTestById, getQuestionsForTest } from "./questions.js";
 import { recordAttempt } from "./storage.js";
 import { renderSidebar } from "./hub.js";
+import { renderReview } from "./review-ui.js";
 
 const params = new URLSearchParams(window.location.search);
 const testId = params.get("testId") || "super-1";
@@ -14,29 +15,73 @@ const resultsView = document.getElementById("results-view");
 const titleEl = document.getElementById("test-title");
 const progressEl = document.getElementById("progress-label");
 const timerEl = document.getElementById("timer-display");
-const paceEl = document.getElementById("pace-display");
+const sectionTimerWrap = document.getElementById("section-timer-wrap");
+const sectionTimerLabel = document.getElementById("section-timer-label");
+const sectionTimerEl = document.getElementById("section-timer-display");
 const bannerEl = document.getElementById("section-banner");
+const noticeEl = document.getElementById("section-notice");
 const sectionBadgeEl = document.getElementById("section-badge");
 const passageEl = document.getElementById("passage-box");
 const imagesEl = document.getElementById("question-images");
 const promptEl = document.getElementById("question-prompt");
 const optionsEl = document.getElementById("options-list");
+const prevBtn = document.getElementById("prev-btn");
 const nextBtn = document.getElementById("next-btn");
+const navHintEl = document.getElementById("nav-hint");
 
-const SECTION_TITLES = TEST_CONFIG.sectionTitles;
-const isSuper = testMeta && testMeta.category === "super";
+const SECTION_TITLES = TEST_CONFIG.sectionTitles || {
+  verbal: "Verbal Reasoning",
+  numerical: "Numerical Reasoning",
+  abstract: "Abstract Reasoning"
+};
+// Section lengths for Super Tests. Falls back to the standard 20/20/10 if questions.js is an older copy.
+const SECTION_MINUTES =
+  TEST_CONFIG.sectionMinutes || TEST_CONFIG.sectionPaceMinutes || { verbal: 20, numerical: 20, abstract: 10 };
+// Super Tests run strict per-section clocks; the additional tests are a single free-navigation section.
+const strictSections = Boolean(testMeta && testMeta.category === "super");
 
-let currentIndex = 0;
 const userAnswers = new Array(questions.length).fill(null);
 const totalSeconds = (testMeta ? testMeta.durationMinutes : 50) * 60;
-let secondsLeft = totalSeconds;
-let sectionStartLeft = totalSeconds; // timer value when the current section began
-let timerInterval = null;
 let submitted = false;
+let timerInterval = null;
+let noticeTimeout = null;
+let currentIndex = 0;
+
+// Sections in the order they appear, with their question ranges and (strict mode) time boundaries.
+const sectionOrder = [];
+questions.forEach((q) => {
+  if (!sectionOrder.includes(q.section)) sectionOrder.push(q.section);
+});
+const sectionRange = {};
+sectionOrder.forEach((sec) => {
+  const idxs = questions.map((q, i) => (q.section === sec ? i : -1)).filter((i) => i >= 0);
+  sectionRange[sec] = { first: idxs[0], last: idxs[idxs.length - 1], count: idxs.length };
+});
+const sectionEnds = []; // cumulative end time (seconds from start) of each section
+sectionOrder.reduce((acc, sec) => {
+  const end = acc + (SECTION_MINUTES[sec] || 0) * 60;
+  sectionEnds.push(end);
+  return end;
+}, 0);
+
+let activeSection = 0; // index into sectionOrder
+const startMs = Date.now(); // clocks derive from this, so a throttled/background tab can't drift
+
+function elapsedSeconds() {
+  return Math.floor((Date.now() - startMs) / 1000);
+}
+
+function sectionIndexAt(elapsed) {
+  for (let i = 0; i < sectionEnds.length; i += 1) {
+    if (elapsed < sectionEnds[i]) return i;
+  }
+  return sectionEnds.length - 1;
+}
 
 function formatTime(total) {
-  const mins = Math.floor(total / 60);
-  const secs = total % 60;
+  const t = Math.max(0, total);
+  const mins = Math.floor(t / 60);
+  const secs = t % 60;
   return `${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`;
 }
 
@@ -54,52 +99,96 @@ function imagesHtml(q) {
     .join("");
 }
 
-function updatePace() {
-  if (!isSuper) {
-    paceEl.textContent = "";
+function showNotice(message) {
+  noticeEl.textContent = message;
+  noticeEl.classList.remove("hidden");
+  clearTimeout(noticeTimeout);
+  noticeTimeout = setTimeout(() => noticeEl.classList.add("hidden"), 8000);
+}
+
+function updateClocks() {
+  const elapsed = elapsedSeconds();
+  const totalLeft = totalSeconds - elapsed;
+  timerEl.textContent = formatTime(totalLeft);
+  timerEl.classList.toggle("urgent", totalLeft <= 60);
+
+  if (strictSections) {
+    const sectionLeft = sectionEnds[activeSection] - elapsed;
+    sectionTimerEl.textContent = formatTime(sectionLeft);
+    sectionTimerEl.classList.toggle("urgent", sectionLeft <= 60);
+  }
+}
+
+function tick() {
+  if (submitted) return;
+  const elapsed = elapsedSeconds();
+  if (elapsed >= totalSeconds) {
+    timerEl.textContent = "00:00";
+    submitTest(true);
     return;
   }
-  const q = questions[currentIndex];
-  if (!q) return;
-  const paceSecs = (TEST_CONFIG.sectionPaceMinutes[q.section] || 0) * 60;
-  const spent = sectionStartLeft - secondsLeft;
-  paceEl.textContent = `${sectionTitle(q.section)} pace: ${formatTime(spent)} / ${formatTime(paceSecs)}`;
-  paceEl.classList.toggle("over-pace", spent > paceSecs);
+
+  if (strictSections) {
+    const idx = sectionIndexAt(elapsed);
+    if (idx !== activeSection) {
+      const finished = sectionTitle(sectionOrder[activeSection]);
+      activeSection = idx;
+      currentIndex = sectionRange[sectionOrder[idx]].first;
+      showNotice(`Time is up for ${finished}. Moved on to ${sectionTitle(sectionOrder[idx])}.`);
+      renderQuestion();
+    }
+  }
+  updateClocks();
 }
 
 function startTimer() {
-  timerEl.textContent = formatTime(secondsLeft);
-  timerInterval = setInterval(() => {
-    if (submitted) return;
-    secondsLeft -= 1;
-    if (secondsLeft <= 60) timerEl.classList.add("urgent");
-    if (secondsLeft <= 0) {
-      timerEl.textContent = "00:00";
-      submitTest(true);
-      return;
-    }
-    timerEl.textContent = formatTime(secondsLeft);
-    updatePace();
-  }, 1000);
+  updateClocks();
+  timerInterval = setInterval(tick, 500);
+}
+
+function updateNav() {
+  const sec = sectionOrder[activeSection];
+  const range = sectionRange[sec];
+  const isLastInSection = currentIndex === range.last;
+  const isFinalSection = activeSection === sectionOrder.length - 1;
+
+  prevBtn.disabled = currentIndex <= range.first;
+
+  if (!isLastInSection) {
+    nextBtn.textContent = "Next";
+    nextBtn.disabled = false;
+    navHintEl.textContent = "";
+  } else if (isFinalSection) {
+    nextBtn.textContent = "Submit Test";
+    nextBtn.disabled = false;
+    navHintEl.textContent = "";
+  } else {
+    nextBtn.textContent = "Next";
+    nextBtn.disabled = true;
+    navHintEl.textContent = `End of ${sectionTitle(sec)}. The next section opens automatically when this section's time runs out.`;
+  }
 }
 
 function renderQuestion() {
   const q = questions[currentIndex];
-  const prevQ = currentIndex > 0 ? questions[currentIndex - 1] : null;
-  const newSection = !prevQ || q.section !== prevQ.section;
+  const sec = q.section;
+  const range = sectionRange[sec];
 
-  progressEl.textContent = `Question ${currentIndex + 1} of ${questions.length}`;
-  sectionBadgeEl.textContent = sectionTitle(q.section);
+  progressEl.textContent = strictSections
+    ? `Question ${currentIndex - range.first + 1} of ${range.count} in this section (${currentIndex + 1}/${questions.length} overall)`
+    : `Question ${currentIndex + 1} of ${questions.length}`;
+  sectionBadgeEl.textContent = sectionTitle(sec);
 
-  if (newSection) {
-    sectionStartLeft = secondsLeft;
-    const pace = TEST_CONFIG.sectionPaceMinutes[q.section];
-    bannerEl.textContent = isSuper
-      ? `Section: ${sectionTitle(q.section)} (suggested pace: ${pace} min)`
-      : `Section: ${sectionTitle(q.section)}`;
+  if (strictSections) {
+    const mins = SECTION_MINUTES[sec];
+    bannerEl.textContent = `Section ${activeSection + 1} of ${sectionOrder.length}: ${sectionTitle(sec)} (${mins} min). You can move back within this section only, and the next section opens automatically when its time runs out.`;
     bannerEl.classList.remove("hidden");
+    sectionTimerLabel.textContent = `${sectionTitle(sec)} Time Remaining`;
+    sectionTimerWrap.classList.remove("hidden");
   } else {
-    bannerEl.classList.add("hidden");
+    bannerEl.textContent = `Section: ${sectionTitle(sec)}`;
+    bannerEl.classList.remove("hidden");
+    sectionTimerWrap.classList.add("hidden");
   }
 
   // Verbal passage
@@ -121,7 +210,7 @@ function renderQuestion() {
 
   promptEl.textContent = q.prompt;
 
-  const isAbstract = q.section === "abstract";
+  const isAbstract = sec === "abstract";
   optionsEl.classList.toggle("abstract-options", isAbstract);
   optionsEl.innerHTML = q.options
     .map((opt, idx) => {
@@ -140,14 +229,8 @@ function renderQuestion() {
     });
   });
 
-  nextBtn.textContent = currentIndex === questions.length - 1 ? "Submit Test" : "Next";
-  updatePace();
+  updateNav();
   window.scrollTo({ top: 0 });
-}
-
-function optionLabel(q, idx) {
-  const letter = (q.optionLetters && q.optionLetters[idx]) || String.fromCharCode(65 + idx);
-  return q.section === "abstract" ? letter : `${letter}. ${escapeHtml(q.options[idx])}`;
 }
 
 function submitTest(autoSubmitted = false) {
@@ -183,7 +266,10 @@ function submitTest(autoSubmitted = false) {
     totalQuestions: questions.length,
     percentage,
     autoSubmitted,
-    sectionBreakdowns
+    sectionBreakdowns,
+    answers: Object.fromEntries(
+      questions.map((q, i) => [q.id, userAnswers[i]]).filter(([, a]) => a !== null)
+    )
   });
 
   renderResults(totalCorrect, percentage, autoSubmitted, sectionBreakdowns);
@@ -199,30 +285,6 @@ function renderResults(totalCorrect, percentage, autoSubmitted, sectionBreakdown
       const s = sectionBreakdowns[sec];
       const pct = Math.round((s.correct / s.total) * 1000) / 10;
       return `<li><strong>${sectionTitle(sec)}:</strong> ${s.correct}/${s.total} (${pct}%) &middot; ${s.answered} answered</li>`;
-    })
-    .join("");
-
-  const reviewHtml = questions
-    .map((q, idx) => {
-      const chosen = userAnswers[idx];
-      const isCorrect = chosen === q.answerIndex;
-      const chosenText = chosen !== null ? optionLabel(q, chosen) : "No answer selected";
-      const correctText = optionLabel(q, q.answerIndex);
-
-      return `
-        <div class="review-item ${isCorrect ? "correct" : "incorrect"}">
-          <div style="display:flex; justify-content:space-between; gap:0.5rem; margin-bottom:0.35rem;">
-            <strong>Q${idx + 1} (${sectionTitle(q.section)})</strong>
-            <span class="badge ${isCorrect ? "completed" : ""}">${isCorrect ? "Correct" : "Incorrect"}</span>
-          </div>
-          ${q.passage ? `<details class="review-passage"><summary>Show passage</summary><div class="passage-box">${escapeHtml(q.passage)}</div></details>` : ""}
-          ${q.images && q.images.length ? `<div class="question-images">${imagesHtml(q)}</div>` : ""}
-          <p style="margin-bottom:0.5rem;">${escapeHtml(q.prompt)}</p>
-          <p class="card-meta"><strong>Your Answer:</strong> ${chosenText}</p>
-          <p class="card-meta"><strong>Correct Answer:</strong> ${correctText}</p>
-          ${q.explanation ? `<p class="card-meta" style="margin-top:0.3rem;"><strong>Correction Note:</strong> ${escapeHtml(q.explanation)}</p>` : ""}
-        </div>
-      `;
     })
     .join("");
 
@@ -246,8 +308,10 @@ function renderResults(totalCorrect, percentage, autoSubmitted, sectionBreakdown
     </div>
 
     <h2 class="group-heading">Answer Review & Corrections</h2>
-    ${reviewHtml}
+    <div id="review-container"></div>
   `;
+
+  renderReview(document.getElementById("review-container"), questions, userAnswers);
 
   document.getElementById("repeat-btn").addEventListener("click", () => window.location.reload());
   window.scrollTo({ top: 0 });
@@ -256,18 +320,32 @@ function renderResults(totalCorrect, percentage, autoSubmitted, sectionBreakdown
 if (!testMeta || !questions.length) {
   titleEl.textContent = "Test Not Found";
   promptEl.textContent = "Return to the hub and pick an available test.";
+  prevBtn.disabled = true;
   nextBtn.disabled = true;
 } else {
   titleEl.textContent = `${testMeta.title} (${testMeta.durationMinutes} mins)`;
   renderQuestion();
   startTimer();
 
+  prevBtn.addEventListener("click", () => {
+    const range = sectionRange[sectionOrder[activeSection]];
+    if (currentIndex > range.first) {
+      currentIndex -= 1;
+      renderQuestion();
+    }
+  });
+
   nextBtn.addEventListener("click", () => {
-    if (currentIndex < questions.length - 1) {
+    const range = sectionRange[sectionOrder[activeSection]];
+    const isFinalSection = activeSection === sectionOrder.length - 1;
+    if (currentIndex < range.last) {
       currentIndex += 1;
       renderQuestion();
-    } else {
+    } else if (isFinalSection) {
+      const left = totalSeconds - elapsedSeconds();
+      if (left > 0 && !window.confirm(`Submit now? You still have ${formatTime(left)} left.`)) return;
       submitTest(false);
     }
+    // last question of an earlier section: the button is disabled; the timer moves you on
   });
 }

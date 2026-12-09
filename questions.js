@@ -9,8 +9,9 @@ export const TEST_CONFIG = {
   additionalAbstractMinutes: 20,
   allowPause: false,
   allowJump: false,               // Next-only progression
-  // Suggested pacing inside a Super Test (the 50-minute cap is the only hard limit)
-  sectionPaceMinutes: { verbal: 20, numerical: 20, abstract: 10 },
+  // Super Tests only: each section gets exactly this long. When it runs out the test moves on automatically;
+  // you cannot advance early or return to an earlier section. (20 + 20 + 10 = the 50-minute total.)
+  sectionMinutes: { verbal: 20, numerical: 20, abstract: 10 },
   sectionTitles: { verbal: "Verbal Reasoning", numerical: "Numerical Reasoning", abstract: "Abstract Reasoning" }
 };
 

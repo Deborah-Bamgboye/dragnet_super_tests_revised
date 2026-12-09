@@ -68,6 +68,7 @@ export function recordAttempt(attempt) {
     percentage: attempt.percentage,
     autoSubmitted: Boolean(attempt.autoSubmitted),
     sectionBreakdowns: safeSectionBreakdowns,
+    answers: attempt.answers && typeof attempt.answers === "object" ? attempt.answers : null,
     completedAt: new Date().toISOString()
   });
 
@@ -107,4 +108,9 @@ export function getAggregatedStats() {
     sectionTotals: store.sectionTotals,
     recentAttempts: store.attempts.slice(0, 25)
   };
+}
+
+export function getAttemptById(attemptId) {
+  const store = loadStore();
+  return store.attempts.find((a) => a.id === attemptId) || null;
 }

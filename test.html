@@ -21,13 +21,17 @@
             <p class="card-meta" id="progress-label">Question 0 of 0</p>
           </div>
           <div style="text-align:right;">
-            <div class="card-meta">Time Remaining (No Pause)</div>
+            <div class="card-meta">Total Time Remaining (No Pause)</div>
             <div class="timer-clock" id="timer-display">00:00</div>
-            <div class="card-meta pace-label" id="pace-display"></div>
+            <div class="hidden" id="section-timer-wrap">
+              <div class="card-meta" id="section-timer-label">Section Time Remaining</div>
+              <div class="timer-clock section-clock" id="section-timer-display">00:00</div>
+            </div>
           </div>
         </div>
 
         <div class="section-banner hidden" id="section-banner"></div>
+        <div class="section-notice hidden" id="section-notice"></div>
 
         <section class="question-box">
           <span class="badge" id="section-badge">Section</span>
@@ -39,6 +43,8 @@
           <div class="options-list" id="options-list"></div>
 
           <div class="runner-footer">
+            <button type="button" class="btn btn-secondary" id="prev-btn">Previous</button>
+            <span class="card-meta nav-hint" id="nav-hint"></span>
             <button type="button" class="btn btn-primary" id="next-btn">Next</button>
           </div>
         </section>
