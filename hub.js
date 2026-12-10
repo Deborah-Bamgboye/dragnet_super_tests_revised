@@ -1,5 +1,5 @@
 import { TEST_CATALOG, getQuestionsForTest } from "./questions.js";
-import { getBestScore, getAttemptCount } from "./storage.js";
+import { getBestScore, getAttemptCount, getMode, setMode } from "./storage.js";
 
 export function renderSidebar(activeId = "hub") {
   const nav = document.getElementById("sidebar-nav");
@@ -29,6 +29,11 @@ export function renderSidebar(activeId = "hub") {
   ].join("");
 }
 
+const MODE_DESCRIPTIONS = {
+  test: "Test Mode: strict section timers (Verbal 20, Numerical 20, Abstract 10 min). Sections switch automatically, and you can't skip ahead or return to an earlier section.",
+  practice: "Practice Mode: one 50-minute clock for the whole test. Move freely between sections and questions."
+};
+
 function buildTestCard(test) {
   const questions = getQuestionsForTest(test.testId);
   const best = getBestScore(test.testId);
@@ -49,11 +54,27 @@ function buildTestCard(test) {
         <p class="card-meta" style="margin-top:0.25rem;">${test.description} &middot; ${questions.length} Qs</p>
         <p class="card-meta" style="margin-top:0.2rem;">Attempts: ${attempts}</p>
       </div>
-      <a href="test.html?testId=${test.testId}" class="btn btn-primary">
+      <a href="test.html?testId=${test.testId}${test.category === "super" ? `&mode=${getMode()}` : ""}" class="btn btn-primary">
         ${attempts > 0 ? "Retake Test" : "Start Test"}
       </a>
     </article>
   `;
+}
+
+function renderModeToggle(onChange) {
+  const toggle = document.getElementById("mode-toggle");
+  const desc = document.getElementById("mode-desc");
+  if (!toggle) return;
+  const mode = getMode();
+  toggle.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.mode === mode);
+    btn.setAttribute("aria-pressed", String(btn.dataset.mode === mode));
+    btn.onclick = () => {
+      setMode(btn.dataset.mode);
+      onChange();
+    };
+  });
+  if (desc) desc.textContent = MODE_DESCRIPTIONS[mode];
 }
 
 function initHub() {
@@ -65,10 +86,14 @@ function initHub() {
   const numGrid = document.getElementById("additional-numerical-grid");
   const absGrid = document.getElementById("additional-abstract-grid");
 
-  superGrid.innerHTML = TEST_CATALOG
-    .filter((t) => t.category === "super")
-    .map(buildTestCard)
-    .join("");
+  const renderSuperGrid = () => {
+    superGrid.innerHTML = TEST_CATALOG
+      .filter((t) => t.category === "super")
+      .map(buildTestCard)
+      .join("");
+    renderModeToggle(renderSuperGrid);
+  };
+  renderSuperGrid();
 
   if (numGrid) {
     numGrid.innerHTML = TEST_CATALOG

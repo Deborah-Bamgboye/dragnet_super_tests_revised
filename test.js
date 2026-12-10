@@ -1,5 +1,5 @@
 import { TEST_CONFIG, getTestById, getQuestionsForTest } from "./questions.js";
-import { recordAttempt } from "./storage.js";
+import { recordAttempt, getMode } from "./storage.js";
 import { renderSidebar } from "./hub.js";
 import { renderReview } from "./review-ui.js";
 
@@ -19,6 +19,7 @@ const sectionTimerWrap = document.getElementById("section-timer-wrap");
 const sectionTimerLabel = document.getElementById("section-timer-label");
 const sectionTimerEl = document.getElementById("section-timer-display");
 const bannerEl = document.getElementById("section-banner");
+const tabsEl = document.getElementById("section-tabs");
 const noticeEl = document.getElementById("section-notice");
 const sectionBadgeEl = document.getElementById("section-badge");
 const passageEl = document.getElementById("passage-box");
@@ -38,7 +39,13 @@ const SECTION_TITLES = TEST_CONFIG.sectionTitles || {
 const SECTION_MINUTES =
   TEST_CONFIG.sectionMinutes || TEST_CONFIG.sectionPaceMinutes || { verbal: 20, numerical: 20, abstract: 10 };
 // Super Tests run strict per-section clocks; the additional tests are a single free-navigation section.
-const strictSections = Boolean(testMeta && testMeta.category === "super");
+const isSuper = Boolean(testMeta && testMeta.category === "super");
+// Mode (Super Tests only): "test" = strict section clocks, "practice" = one clock + free navigation.
+// The hub passes ?mode=...; otherwise fall back to the saved choice.
+const modeParam = params.get("mode");
+const mode = modeParam === "practice" || modeParam === "test" ? modeParam : getMode();
+const strictSections = isSuper && mode === "test";
+const modeLabel = isSuper ? (mode === "practice" ? "Practice Mode" : "Test Mode") : "";
 
 const userAnswers = new Array(questions.length).fill(null);
 const totalSeconds = (testMeta ? testMeta.durationMinutes : 50) * 60;
@@ -146,19 +153,50 @@ function startTimer() {
   timerInterval = setInterval(tick, 500);
 }
 
+// Where the user may move right now. Strict mode: inside the current section only.
+// Practice mode and the additional tests: anywhere in the test.
+function navBounds() {
+  if (strictSections) {
+    const r = sectionRange[sectionOrder[activeSection]];
+    return { first: r.first, last: r.last, finalStop: activeSection === sectionOrder.length - 1 };
+  }
+  return { first: 0, last: questions.length - 1, finalStop: true };
+}
+
+function renderTabs() {
+  // Section tabs: Practice Mode on Super Tests only
+  if (!isSuper || strictSections || sectionOrder.length < 2) {
+    tabsEl.classList.add("hidden");
+    tabsEl.innerHTML = "";
+    return;
+  }
+  const current = questions[currentIndex].section;
+  tabsEl.innerHTML = sectionOrder
+    .map(
+      (sec) =>
+        `<button type="button" class="tab-btn ${sec === current ? "active" : ""}" data-section="${sec}">${sectionTitle(sec)} (${sectionRange[sec].count})</button>`
+    )
+    .join("");
+  tabsEl.classList.remove("hidden");
+  tabsEl.querySelectorAll(".tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      currentIndex = sectionRange[btn.dataset.section].first;
+      renderQuestion();
+    });
+  });
+}
+
 function updateNav() {
-  const sec = sectionOrder[activeSection];
-  const range = sectionRange[sec];
-  const isLastInSection = currentIndex === range.last;
-  const isFinalSection = activeSection === sectionOrder.length - 1;
+  const b = navBounds();
+  const sec = questions[currentIndex].section;
 
-  prevBtn.disabled = currentIndex <= range.first;
+  prevBtn.disabled = currentIndex <= b.first;
 
-  if (!isLastInSection) {
+  if (currentIndex < b.last) {
     nextBtn.textContent = "Next";
     nextBtn.disabled = false;
     navHintEl.textContent = "";
-  } else if (isFinalSection) {
+  } else if (b.finalStop) {
     nextBtn.textContent = "Submit Test";
     nextBtn.disabled = false;
     navHintEl.textContent = "";
@@ -185,11 +223,16 @@ function renderQuestion() {
     bannerEl.classList.remove("hidden");
     sectionTimerLabel.textContent = `${sectionTitle(sec)} Time Remaining`;
     sectionTimerWrap.classList.remove("hidden");
+  } else if (isSuper) {
+    bannerEl.textContent = `Practice Mode: one ${testMeta.durationMinutes}-minute clock for the whole test. Move freely between sections and questions.`;
+    bannerEl.classList.remove("hidden");
+    sectionTimerWrap.classList.add("hidden");
   } else {
     bannerEl.textContent = `Section: ${sectionTitle(sec)}`;
     bannerEl.classList.remove("hidden");
     sectionTimerWrap.classList.add("hidden");
   }
+  renderTabs();
 
   // Verbal passage
   if (q.passage) {
@@ -266,6 +309,7 @@ function submitTest(autoSubmitted = false) {
     totalQuestions: questions.length,
     percentage,
     autoSubmitted,
+    mode: isSuper ? mode : null,
     sectionBreakdowns,
     answers: Object.fromEntries(
       questions.map((q, i) => [q.id, userAnswers[i]]).filter(([, a]) => a !== null)
@@ -293,7 +337,7 @@ function renderResults(totalCorrect, percentage, autoSubmitted, sectionBreakdown
       <span class="badge ${autoSubmitted ? "" : "completed"}">
         ${autoSubmitted ? "Time Expired - Auto Submitted" : "Test Completed"}
       </span>
-      <h1 class="page-title" style="margin-top:0.5rem;">${testMeta.title} Results</h1>
+      <h1 class="page-title" style="margin-top:0.5rem;">${testMeta.title} Results${modeLabel ? ` <span class="card-meta">&middot; ${modeLabel}</span>` : ""}</h1>
       <p style="font-size:1.25rem; margin:0.5rem 0;">
         Score: <strong>${totalCorrect} / ${questions.length}</strong> (${percentage}%)
       </p>
@@ -323,29 +367,28 @@ if (!testMeta || !questions.length) {
   prevBtn.disabled = true;
   nextBtn.disabled = true;
 } else {
-  titleEl.textContent = `${testMeta.title} (${testMeta.durationMinutes} mins)`;
+  titleEl.textContent = `${testMeta.title} (${testMeta.durationMinutes} mins)${modeLabel ? ` · ${modeLabel}` : ""}`;
   renderQuestion();
   startTimer();
 
   prevBtn.addEventListener("click", () => {
-    const range = sectionRange[sectionOrder[activeSection]];
-    if (currentIndex > range.first) {
+    const b = navBounds();
+    if (currentIndex > b.first) {
       currentIndex -= 1;
       renderQuestion();
     }
   });
 
   nextBtn.addEventListener("click", () => {
-    const range = sectionRange[sectionOrder[activeSection]];
-    const isFinalSection = activeSection === sectionOrder.length - 1;
-    if (currentIndex < range.last) {
+    const b = navBounds();
+    if (currentIndex < b.last) {
       currentIndex += 1;
       renderQuestion();
-    } else if (isFinalSection) {
+    } else if (b.finalStop) {
       const left = totalSeconds - elapsedSeconds();
       if (left > 0 && !window.confirm(`Submit now? You still have ${formatTime(left)} left.`)) return;
       submitTest(false);
     }
-    // last question of an earlier section: the button is disabled; the timer moves you on
+    // last question of an earlier section in Test Mode: button is disabled; the timer moves you on
   });
 }

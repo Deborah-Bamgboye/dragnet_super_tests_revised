@@ -44,6 +44,25 @@ function saveStore(store) {
   localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
 }
 
+const MODE_KEY = "dragnet_super_mode";
+
+// Super Test mode: "test" (strict section timers) or "practice" (one clock, free navigation)
+export function getMode() {
+  try {
+    return localStorage.getItem(MODE_KEY) === "practice" ? "practice" : "test";
+  } catch (err) {
+    return "test";
+  }
+}
+
+export function setMode(mode) {
+  try {
+    localStorage.setItem(MODE_KEY, mode === "practice" ? "practice" : "test");
+  } catch (err) {
+    // storage unavailable: the choice just won't persist
+  }
+}
+
 export function recordAttempt(attempt) {
   const store = loadStore();
   const safeSectionBreakdowns = attempt.sectionBreakdowns || {};
@@ -67,6 +86,7 @@ export function recordAttempt(attempt) {
     totalQuestions: attempt.totalQuestions,
     percentage: attempt.percentage,
     autoSubmitted: Boolean(attempt.autoSubmitted),
+    mode: attempt.mode === "practice" || attempt.mode === "test" ? attempt.mode : null,
     sectionBreakdowns: safeSectionBreakdowns,
     answers: attempt.answers && typeof attempt.answers === "object" ? attempt.answers : null,
     completedAt: new Date().toISOString()

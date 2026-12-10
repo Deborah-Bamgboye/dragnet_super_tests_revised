@@ -56,7 +56,7 @@ bestScoresBody.innerHTML = TEST_CATALOG.map((test) => {
 if (!stats.recentAttempts.length) {
   recentAttemptsBody.innerHTML = `
     <tr>
-      <td colspan="6" class="card-meta">No test attempts recorded yet.</td>
+      <td colspan="7" class="card-meta">No test attempts recorded yet.</td>
     </tr>
   `;
 } else {
@@ -66,6 +66,7 @@ if (!stats.recentAttempts.length) {
         <td><strong>${att.testTitle}</strong></td>
         <td>${att.score}/${att.totalQuestions}</td>
         <td>${att.percentage}%</td>
+        <td>${att.mode === "practice" ? "Practice" : att.mode === "test" ? "Test" : "&mdash;"}</td>
         <td>${att.autoSubmitted ? "Auto-submitted (Time up)" : "Manual submit"}</td>
         <td>${new Date(att.completedAt).toLocaleString()}</td>
         <td>${att.answers ? `<a class="btn btn-secondary" href="review.html?attemptId=${encodeURIComponent(att.id)}">Review</a>` : "<span class=\"card-meta\">Not saved</span>"}</td>
